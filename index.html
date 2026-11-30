@@ -673,12 +673,12 @@ function saveSeason(id){
 }
 /* who is baking */
 var BAKERS=[['maria','Maria G'],['roula','Roula M']];
-function bakerName(id){var b=BAKERS.filter(function(x){return x[0]===id})[0];return b?b[1]:''}
+function bakerName(id){if(id==='both')return 'Maria G & Roula M';var b=BAKERS.filter(function(x){return x[0]===id})[0];return b?b[1]:''}
 var SOURCES=[['call','Phone call'],['text','Text message'],['email','Email'],['instagram','Instagram'],['facebook','Facebook'],['inperson','In person'],['website','Website'],['other','Other']];
 function sourceName(id){var x=SOURCES.filter(function(r){return r[0]===id})[0];return x?x[1]:''}
 function sourceOptions(sel){return '<option value="">Not recorded</option>'+SOURCES.map(function(b){return '<option value="'+b[0]+'"'+(b[0]===sel?' selected':'')+'>'+b[1]+'</option>'}).join('')}
 function takenOptions(sel){return '<option value="">Not recorded</option>'+BAKERS.map(function(b){return '<option value="'+b[0]+'"'+(b[0]===sel?' selected':'')+'>'+b[1]+'</option>'}).join('')}
-function bakerOptions(sel){return '<option value="">Not assigned</option>'+BAKERS.map(function(b){return '<option value="'+b[0]+'"'+(b[0]===sel?' selected':'')+'>'+b[1]+'</option>'}).join('')}
+function bakerOptions(sel){return '<option value="">Not assigned</option>'+BAKERS.map(function(b){return '<option value="'+b[0]+'"'+(b[0]===sel?' selected':'')+'>'+b[1]+'</option>'}).join('')+'<option value="both"'+(sel==='both'?' selected':'')+'>Both Maria and Roula</option>'}
 /* seasonal cut-offs */
 function cutoffFor(due){
   if(!due)return null;
@@ -858,7 +858,7 @@ function bakeView(){
   var R=[['today','Today'],['week','Next 7 days'],['all','All open']];
   var chips='<div class="chips" role="group" aria-label="Show orders due">'+R.map(function(r){return '<button type="button" class="fchip" data-act="bake-range" data-r="'+r[0]+'" aria-pressed="'+(ui.bakeRange===r[0])+'">'+r[1]+'</button>'}).join('')+'</div>';
   var allOs=state.orders.filter(function(o){var st=o.status||'new';return (st==='new'||st==='baking')&&(!o.due||o.due<=lim)&&(!ui.season||o.season===ui.season)});
-  var W=[['','Everyone',allOs.length],['maria','Maria G',allOs.filter(function(o){return o.baker==='maria'}).length],['roula','Roula M',allOs.filter(function(o){return o.baker==='roula'}).length],['none','Not assigned',allOs.filter(function(o){return !o.baker}).length]];
+  var W=[['','Everyone',allOs.length],['maria','Maria G',allOs.filter(function(o){return o.baker==='maria'}).length],['roula','Roula M',allOs.filter(function(o){return o.baker==='roula'}).length],['both','Both Maria and Roula',allOs.filter(function(o){return o.baker==='both'}).length],['none','Not assigned',allOs.filter(function(o){return !o.baker}).length]];
   var wsel=ui.bakeWho||'';
   var who='<div class="chips" role="group" aria-label="Show orders for">'+W.map(function(w){return '<button type="button" class="fchip" data-act="bake-who" data-w="'+w[0]+'" aria-pressed="'+(wsel===w[0])+'">'+w[1]+' '+w[2]+'</button>'}).join('')+'</div>';
   var os=allOs.filter(function(o){return !wsel||(wsel==='none'?!o.baker:o.baker===wsel)});
@@ -890,7 +890,7 @@ function bakeView(){
   var hHtml=hand.length?'<h3 class="sub-h">Pickups and deliveries</h3><ul class="rows">'+hand.map(function(o){
     return '<li><button type="button" class="row-main" data-act="open-order" data-id="'+o.id+'"><span class="r-title">'+esc(clientName(o))+bizTag(o)+'</span><span class="r-amt">'+(o.due?esc(dayLabel(o.due)):'')+'</span><span class="r-sub">'+esc(fulfilText(o)||'Not set')+'</span></button></li>';
   }).join('')+'</ul>':'';
-  var wHtml='<h3 class="sub-h">Who is baking what</h3>'+['maria','roula',''].map(function(k){
+  var wHtml='<h3 class="sub-h">Who is baking what</h3>'+['maria','roula','both',''].map(function(k){
     var list=os.filter(function(o){return (o.baker||'')===k}).sort(function(a,b){return String(a.due||'9').localeCompare(String(b.due||'9'))});
     if(!list.length)return '';
     return '<p class="sec-label">'+(k?esc(bakerName(k)):'Not assigned')+'</p><ul class="rows">'+list.map(function(o){
@@ -1108,6 +1108,13 @@ function clientList(){
 
 /* ---------- sheets ---------- */
 var sheetOpen=false,lastFocus=null,sheetCtx={};
+var sheetSnap='';
+function snapForm(){return JSON.stringify($$('.sheet-body input,.sheet-body select,.sheet-body textarea').map(function(x){return x.type==='checkbox'||x.type==='radio'?x.checked:x.value}))}
+function sheetIsForm(){return !!$('.sheet-body input,.sheet-body select,.sheet-body textarea')}
+function tryCloseSheet(){
+  if(sheetOpen&&sheetIsForm()&&snapForm()!==sheetSnap&&typeof kbAsk==='function'){kbAsk('Discard your changes?','What you entered on this form will be lost.','Discard',true,closeSheet);return}
+  closeSheet();
+}
 function openSheet(title,body){
   if(!sheetOpen)lastFocus=document.activeElement;
   sheetOpen=true;
@@ -1117,6 +1124,7 @@ function openSheet(title,body){
   document.body.classList.add('lock');
   var first=$('.sheet-body input:not([type=checkbox]):not([hidden]),.sheet-body select,.sheet-body textarea');
   if(first&&!window.matchMedia('(pointer:coarse)').matches)first.focus();else{var c=$('.sheet .icon-btn');if(c)c.focus()}
+  sheetSnap=snapForm();
 }
 function closeSheet(){
   if(!sheetOpen)return;
@@ -1153,7 +1161,7 @@ function openOrderSheet(id){
     (num(o.discount)>0?'<div class="total-row sub"><span>Subtotal</span><span>'+money(o.subtotal!=null?o.subtotal:num(o.total)+num(o.discount))+'</span></div><div class="total-row sub"><span>'+esc(discLabel(o))+'</span><span>−'+money(o.discount)+'</span></div>':'')+
     (num(o.deliveryFee)>0?(num(o.discount)>0?'':'<div class="total-row sub"><span>Subtotal</span><span>'+money(num(o.total)-num(o.deliveryFee))+'</span></div>')+'<div class="total-row sub"><span>Delivery fee</span><span>+'+money(o.deliveryFee)+'</span></div>':'')+
     '<div class="total-row"><span>Total</span><strong>'+money(o.total)+'</strong></div>'+
-    (fulfilText(o)?'<p class="note fulfil"><strong>'+esc(fulfilText(o))+'</strong></p>':'')+(o.season?'<p class="hint">Season: '+esc(o.season)+'</p>':'')+((o.takenBy||o.source)?'<p class="hint">Order taken'+(o.takenBy?' by '+esc(bakerName(o.takenBy)):'')+(o.source?' · '+esc(sourceName(o.source)):'')+'</p>':'')+
+    (fulfilText(o)?'<p class="note fulfil"><strong>'+esc(fulfilText(o))+'</strong></p>':'')+(o.orderDate||o.createdAt?'<p class="hint">Order date: '+esc(fmtDate(o.orderDate||o.createdAt))+'</p>':'')+(o.season?'<p class="hint">Season: '+esc(o.season)+'</p>':'')+((o.takenBy||o.source)?'<p class="hint">Order taken'+(o.takenBy?' by '+esc(bakerName(o.takenBy)):'')+(o.source?' · '+esc(sourceName(o.source)):'')+'</p>':'')+
     (o.allergies?'<p class="note allergy"><strong>Allergy:</strong> '+esc(o.allergies)+'</p>':'')+
     (containsOf(o).length?'<p class="hint">Contains: '+esc(containsOf(o).join(', '))+'</p>':'')+
     (o.notes?'<p class="note">'+esc(o.notes)+'</p>':'')+
@@ -1176,6 +1184,7 @@ function docText(o){
   L.push("Kourabie'n · Kourabiedes & Greek Dainties");
   L.push('Order confirmation');L.push('');
   L.push('For: '+clientName(o)+(d.c.business?' ('+d.c.business+')':''));
+  if(o.orderDate||o.createdAt)L.push('Order date: '+fmtDate(o.orderDate||o.createdAt));
   if(o.due)L.push('Date: '+fmtDate(o.due)+(o.fulfil==='pickup'||o.fulfil==='delivery'?'':''));
   if(fulfilText(o))L.push(fulfilText(o));
   L.push('');
@@ -1205,7 +1214,7 @@ function docHtml(o){
   return '<div class="kbdoc-head">'+(logo?'<img src="'+esc(logo)+'" alt="" width="64" height="64">':'')+'<div><h1>Kourabie’n</h1><p>Kourabiedes &amp; Greek Dainties</p></div></div>'+
     '<h2>Order confirmation</h2>'+
     '<div class="kbdoc-meta"><div><strong>For</strong><br>'+esc(clientName(o))+(c.business?'<br>'+esc(c.business):'')+(c.phone?'<br>'+esc(c.phone):'')+'</div>'+
-    '<div><strong>'+(o.fulfil==='delivery'?'Delivery':o.fulfil==='pickup'?'Pickup':'Date')+'</strong><br>'+(o.due?esc(fmtDate(o.due)):'To be confirmed')+(o.dueTime&&o.fulfil?'<br>'+esc(fmtTime(o.dueTime)):'')+(o.fulfil==='delivery'&&o.addr?'<br>'+esc(o.addr):'')+'</div></div>'+
+    '<div><strong>'+(o.fulfil==='delivery'?'Delivery':o.fulfil==='pickup'?'Pickup':'Date')+'</strong><br>'+(o.due?esc(fmtDate(o.due)):'To be confirmed')+(o.dueTime&&o.fulfil?'<br>'+esc(fmtTime(o.dueTime)):'')+(o.fulfil==='delivery'&&o.addr?'<br>'+esc(o.addr):'')+(o.orderDate||o.createdAt?'<br><span style="color:#6d5b64">Ordered '+esc(fmtDate(o.orderDate||o.createdAt))+'</span>':'')+'</div></div>'+
     '<table class="kbdoc-tbl"><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Each</th><th class="n">Amount</th></tr></thead><tbody>'+rows+t.join('')+'</tbody></table>'+
     (o.allergies?'<p class="kbdoc-note"><strong>Allergy noted:</strong> '+esc(o.allergies)+'</p>':'')+
     (containsOf(o).length?'<p class="kbdoc-note"><strong>Contains:</strong> '+esc(containsOf(o).join(', '))+'</p>':'')+
@@ -1274,6 +1283,7 @@ function openOrderForm(id,preClient){
   var body='<div class="field"><label for="f-client">Client</label><select id="f-client"><option value="">Walk-up (no client)</option>'+
     clients.map(function(c){return '<option value="'+c.id+'"'+(c.id===cid?' selected':'')+'>'+esc(c.name)+(c.business?' · '+esc(c.business):'')+'</option>'}).join('')+'<option value="__new">New client…</option></select></div>'+
     '<div class="field" id="f-newwrap" hidden><label for="f-newname">New client name</label><input id="f-newname" type="text" autocomplete="off"><label for="f-newbiz" style="margin-top:10px">Business name (optional)</label><input id="f-newbiz" type="text" autocomplete="off"></div>'+
+    '<div class="field"><label for="f-odate">Order date</label><input id="f-odate" type="date" value="'+esc(o&&(o.orderDate||o.createdAt)?(o.orderDate||o.createdAt):today())+'"></div>'+
     '<div class="field"><label for="f-due">Due date</label><input id="f-due" type="date" value="'+(o&&o.due?o.due:iso(addDays(new Date(),2)))+'"></div>'+
     '<p class="note cutwarn" id="f-cutwarn" role="status" hidden></p>'+
     '<div class="field"><label for="f-season">Season</label><select id="f-season">'+seasonOptions(o&&o.season?o.season:'')+'</select></div>'+
@@ -1290,6 +1300,7 @@ function openOrderForm(id,preClient){
     '<div class="field"><label for="f-allergy">Allergies</label><input id="f-allergy" type="text" value="'+esc(o?o.allergies||'':(preClient&&clientOf(preClient)?clientOf(preClient).allergies||'':''))+'" placeholder="e.g. tree nut allergy" autocomplete="off"></div>'+
     '<div class="field"><label for="f-notes">Notes</label><textarea id="f-notes" rows="2" placeholder="Flavours, pickup or delivery, time">'+esc(o?o.notes||'':'')+'</textarea></div>'+
     '<label class="check"><input id="f-paid" type="checkbox"'+(o&&o.paidOn?' checked':'')+'> Already paid</label>'+
+    '<div class="field" id="f-paywrap"'+(o&&o.paidOn?'':' hidden')+'><label for="f-paymethod">How they paid</label><select id="f-paymethod">'+(o&&o.paidOn&&!o.payMethod?'<option value="" selected>Not recorded</option>':'')+PAY_METHODS.map(function(m){return '<option'+(m===(o&&o.payMethod?o.payMethod:(o&&o.paidOn?'__':PAY_METHODS[0]))?' selected':'')+'>'+m+'</option>'}).join('')+'</select></div>'+
     '<div class="field disc-row"><span class="lbl">Discount</span><div class="disc-ctl"><select id="f-dtype" aria-label="Discount type"><option value="">No discount</option><option value="pct"'+(o&&o.discType==='pct'?' selected':'')+'>Percent (%)</option><option value="amt"'+(o&&o.discType==='amt'?' selected':'')+'>Dollar amount ($)</option></select>'+
       '<input id="f-dval" type="number" inputmode="decimal" min="0" step="any" aria-label="Discount value" placeholder="0" value="'+(o&&o.discType&&o.discVal?o.discVal:'')+'"'+(o&&o.discType?'':' hidden')+'></div></div>'+
     '<p class="hint" id="f-disc-line" hidden></p>'+
@@ -1327,9 +1338,9 @@ function saveOrder(id){
   if(dt==='amt'&&dv>sub)return sheetErr('The discount is more than the order total.');
   var fee=$('#f-fulfil').value==='delivery'?Math.max(0,round2(num($('#f-fee').value))):0;
   var disc=discAmt(sub,dt,dv),total=round2(sub-disc+fee);
-  var paid=$('#f-paid').checked;
+  var paid=$('#f-paid').checked,odate=($('#f-odate').value||'').trim()||today(),pmeth=paid?$('#f-paymethod').value:((prev&&prev.payMethod)||'');
   var snapNow=(!prev||JSON.stringify(prev.items)!==JSON.stringify(items))?orderCost({items:items}):(prev.costSnap!=null?prev.costSnap:null);
-  var rec=Object.assign({},prev?strip(prev):{},{costSnap:snapNow,clientId:cid||'',clientName:cname,due:due,items:items,notes:$('#f-notes').value.trim(),allergies:$('#f-allergy').value.trim(),baker:$('#f-baker').value,takenBy:$('#f-taken').value,source:$('#f-source').value,season:seasonVal,subtotal:sub,deliveryFee:fee,discType:dt,discVal:dt?dv:0,discount:disc,fulfil:$('#f-fulfil').value,dueTime:$('#f-fulfil').value?($('#f-time').value||'12:00'):'',addr:$('#f-fulfil').value==='delivery'?$('#f-addr').value.trim():'',total:total,
+  var rec=Object.assign({},prev?strip(prev):{},{orderDate:odate,payMethod:pmeth||null,costSnap:snapNow,clientId:cid||'',clientName:cname,due:due,items:items,notes:$('#f-notes').value.trim(),allergies:$('#f-allergy').value.trim(),baker:$('#f-baker').value,takenBy:$('#f-taken').value,source:$('#f-source').value,season:seasonVal,subtotal:sub,deliveryFee:fee,discType:dt,discVal:dt?dv:0,discount:disc,fulfil:$('#f-fulfil').value,dueTime:$('#f-fulfil').value?($('#f-time').value||'12:00'):'',addr:$('#f-fulfil').value==='delivery'?$('#f-addr').value.trim():'',total:total,
     status:prev?prev.status||'new':'new',paidOn:paid?((prev&&prev.paidOn)||today()):null,createdAt:prev?prev.createdAt||today():today()});
   var wasPaid=!!(prev&&prev.paidOn);
   guard(put('orders',id||rid(),rec));
@@ -1659,7 +1670,7 @@ document.addEventListener('click',function(e){
     case 'client-order':closeSheet();openOrderForm(null,id);break;
     case 'delete-client':guard(drop('clients',id));closeSheet();toast('Client deleted');break;
     case 'clear-examples':clearExamples();break;
-    case 'close-sheet':closeSheet();break;
+    case 'close-sheet':if(b.classList.contains('scrim')&&sheetIsForm())break;tryCloseSheet();break;
     case 'signin':signIn();break;
     case 'signout':signOut();break;
     case 'retry':location.reload();break;
@@ -1686,6 +1697,7 @@ document.addEventListener('change',function(e){
   }
   if(t.id==='f-season'){var nw=$('#f-newseasonwrap');if(nw){nw.hidden=t.value!=='__new';if(t.value==='__new')$('#f-newseason').focus()}}
   if(t.id==='p-basis'){var bw=$('#p-batchwrap');if(bw)bw.hidden=t.value!=='batch';var bl=$('#p-reclbl');if(bl)bl.textContent=t.value==='batch'?'Ingredients in one batch':'Ingredients in one item';refreshRecipe();if(t.value==='batch'&&$('#p-batch'))$('#p-batch').focus()}
+  if(t.id==='f-paid'){var pw=$('#f-paywrap');if(pw)pw.hidden=!t.checked}
   if(t.id==='f-dtype'){recalc();var dv2=$('#f-dval');if(dv2&&t.value)dv2.focus()}
   if(t.id==='season-filter'){ui.season=t.value;render()}
   if(t.id==='sales-season'){ui.salesSeason=t.value;render()}
@@ -1709,7 +1721,7 @@ document.addEventListener('keydown',function(e){
   if(e.key==='Enter'&&e.target&&(e.target.id==='lk-pin'||e.target.id==='lk-pin2')){e.preventDefault();pinGo();return}
   if(e.key==='Enter'&&e.target&&(e.target.id==='li-email'||e.target.id==='li-pw')){e.preventDefault();signIn();return}
   if(!sheetOpen)return;
-  if(e.key==='Escape'){closeSheet();return}
+  if(e.key==='Escape'){tryCloseSheet();return}
   if(e.key==='Enter'&&e.target.matches&&e.target.matches('.sheet input:not([type=checkbox])')){var p=$('.sheet [data-primary]');if(p){e.preventDefault();p.click()}return}
   if(e.key==='Tab'){
     var f=$$('.sheet button,.sheet input,.sheet select,.sheet textarea').filter(function(x){return !x.disabled&&x.offsetParent!==null});
