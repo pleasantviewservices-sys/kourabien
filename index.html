@@ -695,7 +695,7 @@ function cutoffFor(due){
 function cutMsg(c){return 'Past the '+c.name+' cut-off. The last day to order was '+fmtDate(c.last)+'.'}
 function cutWarn(){
   var el=$('#f-cutwarn'),d=$('#f-due');if(!el||!d)return;
-  var c=cutoffFor(d.value);
+  var nd=$('#f-nodue'),c=(nd&&nd.checked)?null:cutoffFor(d.value);
   el.hidden=!c;el.textContent=c?cutMsg(c):'';
 }
 /* HST small-supplier watch */
@@ -703,8 +703,8 @@ var HST_LIMIT=30000;
 function hstStats(){
   var now=new Date(),cur=now.getFullYear()*4+Math.floor(now.getMonth()/3),tot={};
   state.orders.forEach(function(o){
-    if(!o.due)return;
-    var d=parseDay(o.due),k=d.getFullYear()*4+Math.floor(d.getMonth()/3);
+    var dd=o.due||o.orderDate||o.createdAt;if(!dd)return;
+    var d=parseDay(dd),k=d.getFullYear()*4+Math.floor(d.getMonth()/3);
     tot[k]=(tot[k]||0)+num(o.total);
   });
   var roll=0,best=0,i;
@@ -1291,7 +1291,7 @@ function openOrderForm(id,preClient){
     clients.map(function(c){return '<option value="'+c.id+'"'+(c.id===cid?' selected':'')+'>'+esc(c.name)+(c.business?' · '+esc(c.business):'')+'</option>'}).join('')+'<option value="__new">New client…</option></select></div>'+
     '<div class="field" id="f-newwrap" hidden><label for="f-newname">New client name</label><input id="f-newname" type="text" autocomplete="off"><label for="f-newbiz" style="margin-top:10px">Business name (optional)</label><input id="f-newbiz" type="text" autocomplete="off"></div>'+
     '<div class="field"><label for="f-odate">Order date</label><input id="f-odate" type="date" value="'+esc(o&&(o.orderDate||o.createdAt)?(o.orderDate||o.createdAt):today())+'"></div>'+
-    '<div class="field"><label for="f-due">Due date</label><input id="f-due" type="date" value="'+(o&&o.due?o.due:iso(addDays(new Date(),2)))+'"></div>'+
+    '<div class="field"><label for="f-due">Due date</label><input id="f-due" type="date" value="'+(o&&o.due?o.due:iso(addDays(new Date(),2)))+'"'+(o&&!o.due?' disabled':'')+'><label class="check" style="margin-top:8px"><input id="f-nodue" type="checkbox"'+(o&&!o.due?' checked':'')+'> Due date unassigned (not set yet)</label></div>'+
     '<p class="note cutwarn" id="f-cutwarn" role="status" hidden></p>'+
     '<div class="field"><label for="f-season">Season</label><select id="f-season">'+seasonOptions(o&&o.season?o.season:'')+'</select></div>'+
     '<div class="field" id="f-newseasonwrap" hidden><label for="f-newseason">New season name</label><input id="f-newseason" type="text" autocomplete="off"></div>'+
@@ -1323,7 +1323,7 @@ function openOrderForm(id,preClient){
 function saveOrder(id){
   var items=readLines();
   if(!items.length)return sheetErr('Add at least one item with a quantity.');
-  var due=$('#f-due').value;if(!due)return sheetErr('Choose a due date.');
+  var due=$('#f-nodue')&&$('#f-nodue').checked?'':$('#f-due').value;if(!due&&!($('#f-nodue')&&$('#f-nodue').checked))return sheetErr('Choose a due date, or tick Due date unassigned.');
   var seasonVal=$('#f-season').value;
   if(seasonVal==='__new'){
     seasonVal=$('#f-newseason').value.trim();
@@ -1331,7 +1331,7 @@ function saveOrder(id){
     var have=seasonNames().filter(function(n){return n.toLowerCase()===seasonVal.toLowerCase()})[0];
     if(have)seasonVal=have;else guard(put('seasons',rid(),{name:seasonVal}));
   }
-  var cut=due!==sheetCtx.dueWas?cutoffFor(due):null;
+  var cut=due&&due!==sheetCtx.dueWas?cutoffFor(due):null;
   if(cut&&sheetCtx.cutAck!==due){sheetCtx.cutAck=due;return sheetErr(cutMsg(cut)+' Tap Save order again to add it anyway.')}
   var cid=$('#f-client').value,cname='';
   if(cid==='__new'){
@@ -1716,6 +1716,7 @@ document.addEventListener('change',function(e){
   if(t.id==='f-season'){var nw=$('#f-newseasonwrap');if(nw){nw.hidden=t.value!=='__new';if(t.value==='__new')$('#f-newseason').focus()}}
   if(t.id==='p-basis'){var bw=$('#p-batchwrap');if(bw)bw.hidden=t.value!=='batch';var bl=$('#p-reclbl');if(bl)bl.textContent=t.value==='batch'?'Ingredients in one batch':'Ingredients in one item';refreshRecipe();if(t.value==='batch'&&$('#p-batch'))$('#p-batch').focus()}
   if(t.id==='f-dep'){var dv0=round2(num(String(t.value).replace(/[^0-9.]/g,'')));t.value=dv0>0?'$'+dv0.toFixed(2):''}
+  if(t.id==='f-nodue'){var fd=$('#f-due');if(fd)fd.disabled=t.checked;cutWarn()}
   if(t.id==='f-paid'){var pw=$('#f-paywrap');if(pw)pw.hidden=!t.checked;var dw=$('#f-depwrap');if(dw)dw.hidden=t.checked}
   if(t.id==='f-dtype'){recalc();var dv2=$('#f-dval');if(dv2&&t.value)dv2.focus()}
   if(t.id==='season-filter'){ui.season=t.value;render()}
@@ -2029,7 +2030,7 @@ window.__kbConfirmFrame=function(doc){
 };
 
 /* ---------- always run the newest published version ---------- */
-var BUILD_ID='6b0e2eeb';
+var BUILD_ID='6b0e347a';
 var updAsked=false;
 function updBanner(id){
   if(document.getElementById('kbupd'))return;
