@@ -1307,6 +1307,8 @@ function openOrderForm(id,preClient){
     '<div class="field"><label for="f-notes">Notes</label><textarea id="f-notes" rows="2" placeholder="Flavours, pickup or delivery, time">'+esc(o?o.notes||'':'')+'</textarea></div>'+
     '<label class="check"><input id="f-paid" type="checkbox"'+(o&&o.paidOn?' checked':'')+'> Already paid</label>'+
     '<div class="field" id="f-paywrap"'+(o&&o.paidOn?'':' hidden')+'><label for="f-paymethod">How they paid</label><select id="f-paymethod">'+(o&&o.paidOn&&!o.payMethod?'<option value="" selected>Not recorded</option>':'')+PAY_METHODS.map(function(m){return '<option'+(m===(o&&o.payMethod?o.payMethod:(o&&o.paidOn?'__':PAY_METHODS[0]))?' selected':'')+'>'+m+'</option>'}).join('')+'</select></div>'+
+    (o?'':'<div id="f-depwrap"><div class="two"><div class="field"><label for="f-dep">Deposit received (optional)</label><input id="f-dep" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00"></div>'+
+      '<div class="field"><label for="f-depmethod">Deposit paid by</label><select id="f-depmethod">'+PAY_METHODS.map(function(m){return '<option>'+m+'</option>'}).join('')+'</select></div></div></div>')+
     '<div class="field disc-row"><span class="lbl">Discount</span><div class="disc-ctl"><select id="f-dtype" aria-label="Discount type"><option value="">No discount</option><option value="pct"'+(o&&o.discType==='pct'?' selected':'')+'>Percent (%)</option><option value="amt"'+(o&&o.discType==='amt'?' selected':'')+'>Dollar amount ($)</option></select>'+
       '<input id="f-dval" type="number" inputmode="decimal" min="0" step="any" aria-label="Discount value" placeholder="0" value="'+(o&&o.discType&&o.discVal?o.discVal:'')+'"'+(o&&o.discType?'':' hidden')+'></div></div>'+
     '<p class="hint" id="f-disc-line" hidden></p>'+
@@ -1348,6 +1350,13 @@ function saveOrder(id){
   var snapNow=(!prev||JSON.stringify(prev.items)!==JSON.stringify(items))?orderCost({items:items}):(prev.costSnap!=null?prev.costSnap:null);
   var rec=Object.assign({},prev?strip(prev):{},{orderDate:odate,payMethod:pmeth||null,costSnap:snapNow,clientId:cid||'',clientName:cname,due:due,items:items,notes:$('#f-notes').value.trim(),allergies:$('#f-allergy').value.trim(),baker:$('#f-baker').value,takenBy:$('#f-taken').value,source:$('#f-source').value,season:seasonVal,subtotal:sub,deliveryFee:fee,discType:dt,discVal:dt?dv:0,discount:disc,fulfil:$('#f-fulfil').value,dueTime:$('#f-fulfil').value?($('#f-time').value||'12:00'):'',addr:$('#f-fulfil').value==='delivery'?$('#f-addr').value.trim():'',total:total,
     status:prev?prev.status||'new':'new',paidOn:paid?((prev&&prev.paidOn)||today()):null,createdAt:prev?prev.createdAt||today():today()});
+  if(!prev&&!paid&&$('#f-dep')){
+    var dep=round2(num($('#f-dep').value));
+    if(dep>0){
+      if(dep>=num(rec.total))return sheetErr('The deposit has to be less than the order total ('+money(rec.total)+'). If it is paid in full, tick Already paid instead.');
+      rec.deposits=[{id:rid(),date:today(),amount:dep,method:$('#f-depmethod').value||PAY_METHODS[0]}];
+    }
+  }
   var wasPaid=!!(prev&&prev.paidOn);
   guard(put('orders',id||rid(),rec));
   afterPaid();
@@ -1703,7 +1712,7 @@ document.addEventListener('change',function(e){
   }
   if(t.id==='f-season'){var nw=$('#f-newseasonwrap');if(nw){nw.hidden=t.value!=='__new';if(t.value==='__new')$('#f-newseason').focus()}}
   if(t.id==='p-basis'){var bw=$('#p-batchwrap');if(bw)bw.hidden=t.value!=='batch';var bl=$('#p-reclbl');if(bl)bl.textContent=t.value==='batch'?'Ingredients in one batch':'Ingredients in one item';refreshRecipe();if(t.value==='batch'&&$('#p-batch'))$('#p-batch').focus()}
-  if(t.id==='f-paid'){var pw=$('#f-paywrap');if(pw)pw.hidden=!t.checked}
+  if(t.id==='f-paid'){var pw=$('#f-paywrap');if(pw)pw.hidden=!t.checked;var dw=$('#f-depwrap');if(dw)dw.hidden=t.checked}
   if(t.id==='f-dtype'){recalc();var dv2=$('#f-dval');if(dv2&&t.value)dv2.focus()}
   if(t.id==='season-filter'){ui.season=t.value;render()}
   if(t.id==='sales-season'){ui.salesSeason=t.value;render()}
@@ -2016,7 +2025,7 @@ window.__kbConfirmFrame=function(doc){
 };
 
 /* ---------- always run the newest published version ---------- */
-var BUILD_ID='6b0da0f5';
+var BUILD_ID='6b0e2c0c';
 var updAsked=false;
 function updBanner(id){
   if(document.getElementById('kbupd'))return;
